@@ -2,7 +2,9 @@
 
 _Making algo-trading deterministic_
 
-Pythonic API wrapper for [Robinhood](https://robinhood.com)'s MCP trading server. Provides a typed, async-first client for all 52+ trading tools — accounts, orders, portfolio, options, crypto, watchlists, scanners, and more.
+Pythonic API wrapper for [Robinhood](https://robinhood.com)'s [MCP trading server](https://robinhood.com/us/en/agentic-trading/). Provides a typed, async-first client for all 52+ trading tools — accounts, orders, portfolio, options, crypto, watchlists, scanners, and more.
+
+This is basically the same as [robinstocks](https://github.com/jmfernandes/robin_stocks), but uses Robinhood's officially provided MCP server as the backend, so it's much less likely to receive breaking changes and less likely to get you restricted for using.
 
 ## Installation
 
