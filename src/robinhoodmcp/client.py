@@ -7,10 +7,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+from pathlib import Path
 from typing import Any
 
 from fastmcp import Client
+from fastmcp.client.auth import OAuth
 from fastmcp.client.transports import StreamableHttpTransport
+
+from .auth import create_oauth
 
 MCP_URL = "https://agent.robinhood.com/mcp/trading"
 
@@ -21,25 +25,43 @@ class RobinhoodClient:
     Each method maps to an MCP tool call. Methods are async by default;
     synchronous wrappers are available with the ``_sync`` suffix.
 
-    Usage:
-        client = RobinhoodClient(bearer_token="...")
+    Supports two authentication modes:
 
-        # Async
-        portfolio = await client.get_portfolio()
+    - **OAuth (default)**: Opens a browser for Robinhood authorization on
+      first use, caches tokens to ``~/.robinhoodmcp/.tokens/``, and
+      auto-refreshes expired tokens. No configuration needed::
 
-        # Sync
-        portfolio = client.get_portfolio_sync()
+          client = RobinhoodClient()
+          accounts = client.get_accounts_sync()
+
+    - **Manual bearer token**: Pass a pre-generated token (e.g. from an
+      env var).  Useful for headless environments::
+
+          client = RobinhoodClient(bearer_token="...")
+
+    A custom token storage path can be set via ``token_storage_path``.
     """
 
-    def __init__(self, bearer_token: str) -> None:
+    def __init__(
+        self,
+        *,
+        bearer_token: str | None = None,
+        token_storage_path: Path | None = None,
+    ) -> None:
         self._token = bearer_token
+        self._token_storage_path = token_storage_path
         self._client: Client | None = None
+        self._oauth: OAuth | None = None
 
     def _build_transport(self) -> StreamableHttpTransport:
-        return StreamableHttpTransport(
-            url=MCP_URL,
-            headers={"Authorization": f"Bearer {self._token}"},
-        )
+        kwargs = {"url": MCP_URL}
+        if self._token:
+            kwargs["headers"] = {"Authorization": f"Bearer {self._token}"}
+        else:
+            if self._oauth is None:
+                self._oauth = create_oauth(self._token_storage_path)
+            kwargs["auth"] = self._oauth
+        return StreamableHttpTransport(**kwargs)
 
     async def __aenter__(self) -> "RobinhoodClient":
         self._client = Client(self._build_transport())

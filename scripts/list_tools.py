@@ -1,9 +1,18 @@
 #!/usr/bin/env python3
 """Connect to Robinhood's MCP server and list available tools.
 
+Authentication:
+    By default uses OAuth with auto-discovery — first run opens a browser for
+    Robinhood authorization, subsequent runs use cached tokens from
+    ~/.robinhoodmcp/.tokens/ with automatic refresh.
+
+    Falls back to BEARER_TOKEN from .env if OAuth is not available.
+    Use --token to skip OAuth and force .env token.
+
 Usage:
-    # First, copy .env.example to .env and set your BEARER_TOKEN
     python scripts/list_tools.py
+    python scripts/list_tools.py --json        # save raw tool schemas
+    python scripts/list_tools.py --token        # force .env BEARER_TOKEN
 """
 
 import asyncio
@@ -15,7 +24,6 @@ from pathlib import Path
 from dotenv import load_dotenv
 from rich.console import Console
 from rich.panel import Panel
-from rich.table import Table
 from rich.text import Text
 
 from fastmcp import Client
@@ -24,37 +32,65 @@ from fastmcp.client.transports import StreamableHttpTransport
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(PROJECT_ROOT / ".env")
 
+sys.path.insert(0, str(PROJECT_ROOT / "src"))
+from robinhoodmcp.auth import create_oauth, DEFAULT_TOKEN_PATH
+
 MCP_URL = "https://agent.robinhood.com/mcp/trading"
 
 console = Console()
 
 
-def get_bearer_token() -> str:
+def build_oauth_transport() -> StreamableHttpTransport | None:
+    try:
+        oauth = create_oauth()
+        return StreamableHttpTransport(url=MCP_URL, auth=oauth)
+    except Exception as e:
+        console.print(f"[dim]OAuth not available: {e}[/dim]")
+        return None
+
+
+def build_bearer_transport() -> StreamableHttpTransport | None:
     token = os.getenv("BEARER_TOKEN")
     if not token:
-        console.print(
-            Panel.fit(
-                "[bold red]BEARER_TOKEN not found in .env file[/bold red]\n\n"
-                "1. Copy .env.example to .env:\n"
-                "   [dim]cp .env.example .env[/dim]\n\n"
-                "2. Add your Robinhood bearer token:\n"
-                "   [dim]BEARER_TOKEN=your_actual_token[/dim]",
-                title="Missing Configuration",
-            )
+        return None
+    return StreamableHttpTransport(
+        url=MCP_URL,
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+
+def build_transport(force_token: bool = False) -> StreamableHttpTransport:
+    if not force_token:
+        transport = build_oauth_transport()
+        if transport is not None:
+            console.print(f"[dim]Using OAuth (tokens: {DEFAULT_TOKEN_PATH})[/dim]")
+            return transport
+
+    transport = build_bearer_transport()
+    if transport is not None:
+        console.print("[dim]Using BEARER_TOKEN from .env[/dim]")
+        return transport
+
+    console.print(
+        Panel.fit(
+            "[bold red]No authentication method available[/bold red]\n\n"
+            "OAuth:  run [bold]scripts/oauth_login.py[/bold] to set up\n"
+            "Token:  copy .env.example to .env and set BEARER_TOKEN\n"
+            "        [dim]cp .env.example .env[/dim]",
+            title="Missing Authentication",
         )
-        sys.exit(1)
-    return token
+    )
+    sys.exit(1)
 
 
-def format_schema(schema: dict, indent: int = 2) -> str:
-    """Format a JSON schema for display, highlighting required fields."""
+def format_schema(schema: dict) -> str:
     if not schema:
         return "None"
-    lines = []
     properties = schema.get("properties", {})
     required = set(schema.get("required", []))
     if not properties:
         return "No parameters"
+    lines = []
     for name, prop in properties.items():
         req_marker = " [bold red]*[/bold red]" if name in required else ""
         prop_type = prop.get("type", "any")
@@ -68,12 +104,8 @@ def format_schema(schema: dict, indent: int = 2) -> str:
 
 
 async def list_tools() -> int:
-    token = get_bearer_token()
-
-    transport = StreamableHttpTransport(
-        url=MCP_URL,
-        headers={"Authorization": f"Bearer {token}"},
-    )
+    force_token = "--token" in sys.argv
+    transport = build_transport(force_token=force_token)
 
     console.print(f"[dim]Connecting to {MCP_URL}...[/dim]")
 
@@ -111,10 +143,6 @@ async def list_tools() -> int:
 
                 console.print(Panel(panel_content, title=title, expand=False))
 
-            console.print(
-                f"\n[dim]Run with --json to output raw tool definitions.[/dim]"
-            )
-
             if "--json" in sys.argv or "-j" in sys.argv:
                 raw = [getattr(t, "model_dump", lambda: {})() for t in tools]
                 if not raw or not raw[0]:
@@ -122,6 +150,10 @@ async def list_tools() -> int:
                 output_path = PROJECT_ROOT / "tools_schema.json"
                 output_path.write_text(json.dumps(raw, indent=2, default=str))
                 console.print(f"[dim]Raw schemas saved to {output_path}[/dim]")
+
+            console.print(
+                f"\n[dim]Run 'scripts/generate_client.py' to regenerate the client.[/dim]"
+            )
 
             return 0
 
