@@ -2,11 +2,26 @@
 name = "robinhoodmcp"
 version = "0.1.0"
 description = "Pythonic API wrapper for Robinhood's MCP trading server"
+readme = "README.md"
+license = {text = "MIT"}
 requires-python = ">=3.12"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Financial and Insurance Industry",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+]
 dependencies = [
     "fastmcp>=3.4",
     "python-dotenv>=1.0",
+    "rich>=13.0",
 ]
+
+[project.scripts]
+robinhood-list-tools = "robinhoodmcp.cli:main_list_tools"
+robinhood-login = "robinhoodmcp.cli:main_login"
 
 [project.optional-dependencies]
 dev = [

@@ -11,10 +11,12 @@ Usage:
     client = RobinhoodClient(bearer_token="...")
 """
 
+__version__ = "0.1.0"
+
 from .auth import create_oauth, DEFAULT_TOKEN_PATH
 
 try:
     from .client import RobinhoodClient
-    __all__ = ["RobinhoodClient", "create_oauth", "DEFAULT_TOKEN_PATH"]
+    __all__ = ["RobinhoodClient", "create_oauth", "DEFAULT_TOKEN_PATH", "__version__"]
 except ImportError:
-    __all__ = ["create_oauth", "DEFAULT_TOKEN_PATH"]
+    __all__ = ["create_oauth", "DEFAULT_TOKEN_PATH", "__version__"]
